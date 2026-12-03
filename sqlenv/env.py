@@ -40,9 +40,12 @@ class Task:
     order_mutants_total: int
 
     def to_dict(self, with_reference: bool = True) -> dict:
+        """with_reference=False: bỏ mọi thứ giúp dựng lại đáp án (SQL tham chiếu, seed DB ẩn).
+        Dùng bản này khi ghi dataset."""
         d = asdict(self)
         if not with_reference:
-            d.pop("reference_sql")
+            for k in ("reference_sql", "hidden_seeds", "order_mutants_killed", "order_mutants_total"):
+                d.pop(k)
         return d
 
 
@@ -146,10 +149,11 @@ class SQLEnv:
             if err:
                 obs, info = f"ERROR {err}", {"error": err}
             else:
-                r = run_sql(self.task.seed, sql, max_rows=20)
+                r = run_sql(self.task.seed, sql, max_rows=20, truncate=True)
                 if r.ok:
-                    obs = "\n".join([" | ".join(r.colnames or [])] + [repr(row) for row in r.rows])
-                    info = {"rows": len(r.rows)}
+                    obs = "\n".join([" | ".join(r.colnames or [])] + [repr(row) for row in r.rows]
+                                    + (["... (chỉ hiện 20 dòng đầu)"] if r.truncated else []))
+                    info = {"rows": len(r.rows), "truncated": r.truncated}
                 else:
                     obs, info = f"ERROR {r.error_code}: {r.error_msg}", {"error": r.error_code}
         else:
@@ -157,7 +161,7 @@ class SQLEnv:
         if not self.done and self.steps >= self.max_steps:
             self.done = True
             info = {**info, "passed": False, "reason": "STEP_LIMIT"}
-        self.trajectory.append({"action": action, "observation": obs, "done": self.done})
+        self.trajectory.append({"action": dict(action), "observation": obs, "done": self.done})
         return obs, self.done, info
 
     def verify(self, task: Task, output: str | None) -> VerifyResult:

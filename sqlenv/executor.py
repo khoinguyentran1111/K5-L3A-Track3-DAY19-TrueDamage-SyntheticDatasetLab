@@ -11,6 +11,7 @@ Các lớp chặn (mỗi lớp ứng với một cách lừa đã thử, xem scr
 """
 from __future__ import annotations
 
+import math
 import sqlite3
 import time
 from dataclasses import dataclass
@@ -44,11 +45,15 @@ class ExecResult:
     rows: list[tuple] | None = None
     ncols: int = 0
     colnames: list[str] | None = None
+    truncated: bool = False
     error_code: str | None = None   # MULTI_STATEMENT | FORBIDDEN_OP | TIMEOUT | TOO_MANY_ROWS | SQL_ERROR
     error_msg: str | None = None
 
 
-def run_sql(seed: int, sql: str, max_rows: int = MAX_ROWS, timeout_s: float = TIMEOUT_S) -> ExecResult:
+def run_sql(seed: int, sql: str, max_rows: int = MAX_ROWS, timeout_s: float = TIMEOUT_S,
+            truncate: bool = False) -> ExecResult:
+    """truncate=False (verifier): hơn max_rows dòng -> TOO_MANY_ROWS.
+    truncate=True (xem thử): trả max_rows dòng đầu, đặt truncated=True."""
     conn = open_db(seed)
     conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_LENGTH)
     conn.set_authorizer(_authorizer)
@@ -68,10 +73,11 @@ def run_sql(seed: int, sql: str, max_rows: int = MAX_ROWS, timeout_s: float = TI
         if cur.description is None:
             return ExecResult(False, error_code="FORBIDDEN_OP", error_msg="câu lệnh không trả về bảng kết quả")
         rows = cur.fetchmany(max_rows + 1)
-        if len(rows) > max_rows:
+        truncated = len(rows) > max_rows
+        if truncated and not truncate:
             return ExecResult(False, error_code="TOO_MANY_ROWS", error_msg=f"trả về hơn {max_rows} dòng")
-        return ExecResult(True, rows=[tuple(r) for r in rows], ncols=len(cur.description),
-                          colnames=[d[0] for d in cur.description])
+        return ExecResult(True, rows=[tuple(r) for r in rows[:max_rows]], ncols=len(cur.description),
+                          colnames=[d[0] for d in cur.description], truncated=truncated)
     except sqlite3.ProgrammingError as e:
         msg = str(e)
         if "one statement" in msg:
@@ -99,6 +105,8 @@ def normalize_value(v):
     if isinstance(v, bool):
         return int(v)
     if isinstance(v, float):
+        if not math.isfinite(v):  # inf / -inf / nan: giữ nguyên, int(inf) sẽ ném OverflowError
+            return v
         r = round(v, 2)
         return int(r) if r == int(r) else r
     return v

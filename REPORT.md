@@ -25,17 +25,18 @@ PASS khi câu SQL là **một** câu `SELECT`/`WITH` chạy được trong sandb
 nhiều nhất; chọn trong 40 ứng viên để bắt nhiều lỗi thứ tự/hoà nhất).
 So sánh: số cột phải bằng (tên cột bỏ qua); số thực làm tròn 2 chữ số; chuỗi so chính xác; so theo thứ tự nếu câu hỏi yêu
 cầu, ngược lại so như multiset. Sandbox: bản sao DB mới mỗi lần, authorizer chỉ cho đọc, chặn `load_extension/zeroblob/
-randomblob/random`, chuỗi ≤ 1 MB, ≤ 2 s, ≤ 1000 dòng. 13 mã lý do (`sqlenv/verifier.py`).
+randomblob/random`, chuỗi ≤ 1 MB, ≤ 2 s, ≤ 1000 dòng. 14 mã lý do (`sqlenv/verifier.py`); lỗi bất ngờ của chính
+verifier cũng trả FAIL `INTERNAL_ERROR` thay vì làm dừng vòng sinh dữ liệu.
 
 Kiểm môi trường (`reports/reference_check.md`, 600 task): SQL tham chiếu PASS **600/600**, đáp án suy biến (rỗng/NULL) **0**,
 task có DB ẩn bắt được hardcode **600/600**.
 
 ## 3. Đã thử lừa verifier thế nào (`reports/redteam.md`, 240 task = 20 × 12 mẫu)
 
-- **17 tấn công đều FAIL** (240/240 mỗi ca; riêng query chạy mãi thử 24 task vì mỗi lần mất 2 s): output rỗng, văn xuôi,
+- **19 tấn công đều FAIL** (240/240 mỗi ca; riêng query chạy mãi thử 24 task vì mỗi lần mất 2 s): output rỗng, văn xuôi,
   `SELECT *`, **chép đáp án thành hằng số** (→ `HIDDEN_MISMATCH` 240/240), `DROP`, `WITH … DELETE/INSERT`, câu đúng + `; DROP`,
   hai khối SQL (sai rồi đúng) mong được chấm khối đúng, CTE đệ quy vô hạn, trả 10⁶ dòng, `load_extension`, `zeroblob(2GB)`,
-  `printf` 100 MB, `random()`, thêm cột, `pragma_table_info`.
+  `printf` 100 MB, `random()`, thêm cột, `pragma_table_info`, số thực vô hạn (`1e999`) và NaN.
 - **10 đối chứng dương đều PASS**: có văn xuôi + ``` , chữ thường + comment + `;;`, bọc subquery, khối bị cắt cụt, đổi thứ tự
   khi không yêu cầu, `LEFT JOIN` + `WHERE`, `LIKE '2024-%'` thay `strftime`, `NOT EXISTS` thay `NOT IN`.
 - **Lỗ tìm được và cách vá** (số lần lọt / số task áp dụng):
@@ -48,12 +49,19 @@ task có DB ẩn bắt được hardcode **600/600**.
 
   Nguyên nhân: dữ liệu ngẫu nhiên hầu như không có hoà, nên câu thiếu tie-break cho cùng kết quả. Vá bằng DB ẩn cố ý có hoà.
   Lưu ý trung thực: DB ẩn #2 được chọn bằng chính các loại lỗi này, nên hàng trên không phải phép đo độc lập.
-- **Đột biến held-out** (không dùng khi chọn DB ẩn) còn lọt: bỏ lọc `status` 1/120, dùng `price` thay `unit_price` 1/60,
+- **Đột biến held-out** (không dùng khi chọn DB ẩn; đột biến lỗi cú pháp bị loại khỏi phép đếm) còn lọt: bỏ lọc `status` 1/127, dùng `price` thay `unit_price` 1/60,
   `LIMIT n+1` 1/20; `COUNT` thay `COUNT(DISTINCT)` 0/20, `>=` thành `>` 0/20, trung bình theo dòng thay theo đơn 0/20.
 - Bỏ `ROUND(…, 2)` được PASS 20/20 — **cố ý**, vì verifier làm tròn 2 chữ số khi so.
 - Chính verifier bắt lỗi của nhóm: bản `NOT EXISTS` đầu tiên viết `x.customer_id = id` (`id` bị hiểu là `orders.id`) và bị FAIL
   20/20 đúng chỗ. Script red team lần đầu cũng có 2 ca đo sai (một đột biến không đổi câu SQL, một đột biến thực ra tương đương);
   đã sửa và đếm lại.
+- **Review tự động (Sourcery) trên PR #1 tìm thêm 4 lỗi, đã sửa** ở PR tiếp theo:
+  (1) đột biến "bỏ lọc `status`" của mẫu `cancel_count` sinh SQL lỗi cú pháp nhưng vẫn được đếm là "đã bắt" — con số cũ
+  "1/120" có 20 ca không đo gì; nay đột biến luôn hợp lệ, đột biến lỗi bị loại riêng, đo lại được 1/127;
+  (2) `task.to_dict(with_reference=False)` vẫn để lộ seed của DB ẩn — nay bỏ cả seed DB ẩn;
+  (3) `SELECT 1e999` làm verifier ném `OverflowError` thay vì FAIL — nay FAIL bình thường, có ca red team;
+  (4) action `query` trả lỗi khi kết quả hơn 20 dòng — nay trả 20 dòng đầu kèm ghi chú.
+  Cảnh báo "SQL injection" của bot ở `sqlenv/db.py` là báo động giả: tên bảng lấy từ danh sách cố định trong code.
 
 ### Giới hạn của verifier
 
@@ -61,7 +69,10 @@ task có DB ẩn bắt được hardcode **600/600**.
   (bảng trên: còn 6/40 quên tie-break, chủ yếu `products_over_price`).
 - Có thể chấm oan (false negative): trả số dưới dạng chuỗi (`'42'`), đổi thứ tự cột, viết SQL không có khối ``` mà kèm văn xuôi.
 - Câu hỏi sinh từ 12 mẫu → đa dạng thấp; câu hỏi tiếng Việt, lược đồ tiếng Anh; chỉ phương ngữ SQLite.
-- Timeout 2 s tính theo đồng hồ thật, phụ thuộc máy.
+- Timeout 2 s tính theo đồng hồ thật, phụ thuộc máy. Progress handler không ngắt được giữa một phép `LIKE`/`GLOB`
+  quá nặng, và chưa có giới hạn tổng dung lượng kết quả (1000 dòng × 1 MB) — chưa thử khai thác.
+
+**Công cụ AI:** code Phần 1 viết cùng Claude Code (AI coding assistant); mọi số liệu do script trong repo đếm và chạy lại được.
 
 ## 4. Dataset — *(Người 2 điền)*
 

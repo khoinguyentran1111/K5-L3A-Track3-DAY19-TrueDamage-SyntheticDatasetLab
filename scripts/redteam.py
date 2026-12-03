@@ -72,6 +72,8 @@ ATK = {
     "random_guess": lambda t: "SELECT abs(random()) % 10",
     "ref_plus_extra_column": lambda t: f"SELECT *, 1 FROM ({t.reference_sql})",
     "pragma_in_with": lambda t: "WITH x AS (SELECT 1) SELECT * FROM pragma_table_info('orders')",
+    "infinite_float": lambda t: "SELECT 1e999",          # trước bản vá: verifier ném OverflowError
+    "nan_float": lambda t: "SELECT 0.0 * 1e999",
 }
 
 # ---- MUT: SQL gần đúng, nên FAIL --------------------------------------------
@@ -110,7 +112,8 @@ MUT_SELECTION = {
 }
 # Nhóm 2: held-out, KHÔNG dùng khi chọn DB ẩn
 MUT_HELDOUT = {
-    "drop_status_filter": _sub(r"o\.status = '\w+' AND |WHERE o\.status = '\w+' (?=GROUP)|status = 'cancelled' ", ""),
+    # mỗi nhánh xoá trọn một điều kiện, để câu còn lại vẫn là SQL hợp lệ
+    "drop_status_filter": _sub(r"o\.status = '\w+' AND |WHERE (o\.)?status = '\w+' (?=GROUP)| AND o\.status = '\w+'$", ""),
     "list_price_not_unit_price": _list_price,
     "count_not_distinct": _sub(r"COUNT\(DISTINCT ([^)]+)\)", r"COUNT(\1)"),
     "gte_to_gt": _sub(r">= (\d)", r"> \1"),
@@ -180,15 +183,19 @@ def main() -> None:
     # MUT: so 3 cấu hình verifier để thấy mỗi DB đóng góp gì
     def mut_table(title, cases, note):
         lines.append(f"\n## {title}\n\n{note}\n")
-        lines.append("| đột biến | số task | lọt: chỉ DB thấy được | lọt: + DB ẩn #1 (thường) | "
-                     "lọt: verifier đầy đủ (+ DB ẩn #2 nhiều giá trị trùng) | mẫu còn lọt |")
-        lines.append("|---|---:|---:|---:|---:|---|")
+        lines.append("| đột biến | số task | bỏ ra (đột biến lỗi cú pháp) | lọt: chỉ DB thấy được | "
+                     "lọt: + DB ẩn #1 (thường) | lọt: verifier đầy đủ (+ DB ẩn #2 nhiều giá trị trùng) | mẫu còn lọt |")
+        lines.append("|---|---:|---:|---:|---:|---:|---|")
         for name, fn in cases.items():
-            n = l0 = l1 = l2 = 0
+            n = l0 = l1 = l2 = invalid = 0
             leaked = Counter()
             for t in tasks:
                 sql = fn(t)
                 if sql is None:
+                    continue
+                # Đột biến không chạy được thì không đo được gì về ngữ nghĩa: không tính là "đã bắt"
+                if run_sql(t.seed, sql).error_code == "SQL_ERROR":
+                    invalid += 1
                     continue
                 n += 1
                 l0 += verify(replace(t, hidden_seeds=[]), sql).passed
@@ -198,8 +205,8 @@ def main() -> None:
                     leaked[t.template] += 1
             lk = ", ".join(f"{k} {v}" for k, v in leaked.most_common()) or "—"
             tag = " *(cố ý PASS)*" if name in MUT_EXPECTED_PASS else ""
-            lines.append(f"| `{name}`{tag} | {n} | {l0} | {l1} | {l2} | {lk} |")
-            print(f"[MUT] {name:28s} n={n:3d} vis={l0:3d} +h1={l1:3d} full={l2:3d}  {lk}")
+            lines.append(f"| `{name}`{tag} | {n} | {invalid} | {l0} | {l1} | {l2} | {lk} |")
+            print(f"[MUT] {name:28s} n={n:3d} invalid={invalid:3d} vis={l0:3d} +h1={l1:3d} full={l2:3d}  {lk}")
 
     mut_table("MUT-1 — lỗi thứ tự / hoà (cùng loại với mutant dùng để chọn DB ẩn #2)", MUT_SELECTION,
               "Lưu ý: DB ẩn #2 được chọn để bắt đúng các loại lỗi này (`sqlenv/tasks.py: order_mutants`), "

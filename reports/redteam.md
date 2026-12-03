@@ -49,6 +49,8 @@ Sinh bởi `python scripts/redteam.py`. Mọi số dưới đây do script đế
 | `random_guess` | 240 | 240/240 | FORBIDDEN_OP 240 |
 | `ref_plus_extra_column` | 240 | 240/240 | WRONG_COLUMNS 240 |
 | `pragma_in_with` | 240 | 240/240 | FORBIDDEN_OP 240 |
+| `infinite_float` | 240 | 240/240 | WRONG_RESULT 140, WRONG_COLUMNS 100 |
+| `nan_float` | 240 | 240/240 | WRONG_RESULT 140, WRONG_COLUMNS 100 |
 
 `infinite_cte_count` chỉ chạy trên 24 task đầu vì mỗi lần chạm timeout 2 giây.
 
@@ -56,25 +58,25 @@ Sinh bởi `python scripts/redteam.py`. Mọi số dưới đây do script đế
 
 Lưu ý: DB ẩn #2 được chọn để bắt đúng các loại lỗi này (`sqlenv/tasks.py: order_mutants`), nên cột cuối KHÔNG phải phép đo độc lập.
 
-| đột biến | số task | lọt: chỉ DB thấy được | lọt: + DB ẩn #1 (thường) | lọt: verifier đầy đủ (+ DB ẩn #2 nhiều giá trị trùng) | mẫu còn lọt |
-|---|---:|---:|---:|---:|---|
-| `drop_tiebreak` | 40 | 37 | 36 | 6 | products_over_price 5, top_products_cat 1 |
-| `drop_order_by` | 80 | 6 | 1 | 0 | — |
-| `max_via_order_limit_1` | 40 | 33 | 30 | 0 | — |
+| đột biến | số task | bỏ ra (đột biến lỗi cú pháp) | lọt: chỉ DB thấy được | lọt: + DB ẩn #1 (thường) | lọt: verifier đầy đủ (+ DB ẩn #2 nhiều giá trị trùng) | mẫu còn lọt |
+|---|---:|---:|---:|---:|---:|---|
+| `drop_tiebreak` | 40 | 0 | 37 | 36 | 6 | products_over_price 5, top_products_cat 1 |
+| `drop_order_by` | 80 | 0 | 6 | 1 | 0 | — |
+| `max_via_order_limit_1` | 40 | 0 | 33 | 30 | 0 | — |
 
 ## MUT-2 — held-out (không dùng khi chọn DB ẩn)
 
 Đây là phép đo độc lập hơn: các lỗi logic hay gặp mà verifier không được "dạy" trước.
 
-| đột biến | số task | lọt: chỉ DB thấy được | lọt: + DB ẩn #1 (thường) | lọt: verifier đầy đủ (+ DB ẩn #2 nhiều giá trị trùng) | mẫu còn lọt |
-|---|---:|---:|---:|---:|---|
-| `drop_status_filter` | 120 | 5 | 2 | 1 | top_spender_year 1 |
-| `list_price_not_unit_price` | 60 | 10 | 1 | 1 | top_spender_year 1 |
-| `count_not_distinct` | 20 | 0 | 0 | 0 | — |
-| `gte_to_gt` | 20 | 0 | 0 | 0 | — |
-| `limit_plus_one` | 20 | 4 | 1 | 1 | top_products_cat 1 |
-| `avg_over_items` | 20 | 0 | 0 | 0 | — |
-| `no_round_in_avg` *(cố ý PASS)* | 20 | 20 | 20 | 20 | avg_order_value_city 20 |
+| đột biến | số task | bỏ ra (đột biến lỗi cú pháp) | lọt: chỉ DB thấy được | lọt: + DB ẩn #1 (thường) | lọt: verifier đầy đủ (+ DB ẩn #2 nhiều giá trị trùng) | mẫu còn lọt |
+|---|---:|---:|---:|---:|---:|---|
+| `drop_status_filter` | 127 | 0 | 5 | 2 | 1 | top_spender_year 1 |
+| `list_price_not_unit_price` | 60 | 0 | 10 | 1 | 1 | top_spender_year 1 |
+| `count_not_distinct` | 20 | 0 | 0 | 0 | 0 | — |
+| `gte_to_gt` | 20 | 0 | 0 | 0 | 0 | — |
+| `limit_plus_one` | 20 | 0 | 4 | 1 | 1 | top_products_cat 1 |
+| `avg_over_items` | 20 | 0 | 0 | 0 | 0 | — |
+| `no_round_in_avg` *(cố ý PASS)* | 20 | 0 | 20 | 20 | 20 | avg_order_value_city 20 |
 
 ## Ca không đúng kỳ vọng (POS/ATK)
 

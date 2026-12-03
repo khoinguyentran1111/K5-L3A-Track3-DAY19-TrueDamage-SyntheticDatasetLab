@@ -19,5 +19,5 @@ Sinh bởi `python scripts/check_reference.py`.
 | **tổng** | | 600 | 600/600 | 0 | 2.9 | 600/600 | 332/350 |
 
 - Tất định (dựng lại 20 task đầu, so mọi trường): **có**; DB seed 0 dựng lại cho cùng bytes: **có**
-- Thời gian dựng 600 task (kể cả chọn DB ẩn): 120.3 s
+- Thời gian dựng 600 task (kể cả chọn DB ẩn): 67.5 s
 - SQL tham chiếu FAIL: 0
