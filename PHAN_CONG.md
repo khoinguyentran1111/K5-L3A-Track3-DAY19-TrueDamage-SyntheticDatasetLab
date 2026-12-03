@@ -19,9 +19,10 @@ Chỉ dùng thư viện chuẩn Python (≥ 3.11). Không cần cài gì cho Ph�
 - [x] DB sinh từ seed, tất định (cùng seed → cùng bytes). Catalog tên sản phẩm cố định, dữ liệu đổi theo seed.
 - [x] 12 mẫu câu hỏi (easy/medium/hard), task = `seed % 12`, tham số từ `Random(seed)`.
 - [x] Sandbox: authorizer chỉ cho đọc, chặn hàm nguy hiểm, giới hạn 1 MB / 2 s / 1000 dòng, một câu lệnh.
-- [x] Verifier có 13 mã lý do; chấm trên DB thấy được + DB ẩn thường (bắt hardcode) + DB ẩn "nhiều giá trị trùng" (bắt lỗi tie-break / LIMIT 1).
+- [x] Verifier có 14 mã lý do; chấm trên DB thấy được + DB ẩn thường (bắt hardcode) + DB ẩn "nhiều giá trị trùng" (bắt lỗi tie-break / LIMIT 1).
 - [x] `check_reference.py`: 600/600 SQL tham chiếu PASS, 0 đáp án suy biến, 600/600 bắt được hardcode.
-- [x] `redteam.py`: 10 đối chứng dương, 17 tấn công, 10 đột biến; 2 vòng vá có số trước/sau.
+- [x] `redteam.py`: 10 đối chứng dương, 19 tấn công, 10 đột biến; 2 vòng vá có số trước/sau.
+- [x] Sửa 4 lỗi review tự động tìm ra trên PR #1 (xem REPORT.md mục 3).
 
 ## Người 2 — việc cần làm (gợi ý thứ tự, ~60 phút)
 
@@ -50,7 +51,9 @@ res = verify(task, output)        # res.passed, res.reason, res.message, res.sql
 
 Một dòng `runs.jsonl` nên có: `task_id, seed, template, difficulty, model, temperature, sample_idx,
 prompt, output (thô), passed, reason, message, sql, latency_s, timestamp`.
-Không ghi `reference_sql` vào dữ liệu train (dùng `task.to_dict(with_reference=False)`).
+Khi ghi dataset dùng `task.to_dict(with_reference=False)`: bỏ `reference_sql` **và** seed của DB ẩn
+(nếu lộ seed, người dùng dữ liệu dựng lại được DB ẩn và chép đáp án). `verify` không bao giờ ném lỗi:
+lỗi bất ngờ thành FAIL `INTERNAL_ERROR` — nếu thấy mã này trong `runs.jsonl` thì báo người 1.
 
 Muốn multi-turn (model được chạy thử SQL trước khi nộp): `SQLEnv().reset(seed)` rồi `step({"type": "query", "sql": ...})`
 / `step({"type": "submit", "output": ...})`, quỹ đạo nằm trong `env.trajectory`. Không bắt buộc.

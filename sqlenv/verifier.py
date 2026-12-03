@@ -13,6 +13,7 @@ Mã lý do (reason):
   SQL_ERROR                                               -- lỗi khi chạy
   WRONG_COLUMNS, WRONG_RESULT, WRONG_ORDER                -- sai trên DB thấy được
   HIDDEN_MISMATCH                                         -- đúng trên DB thấy được, sai trên DB ẩn
+  INTERNAL_ERROR                                          -- lỗi bất ngờ của chính verifier (vẫn là FAIL)
   OK                                                      -- PASS
 """
 from __future__ import annotations
@@ -40,6 +41,7 @@ MESSAGES = {
     "WRONG_RESULT": "kết quả khác tham chiếu",
     "WRONG_ORDER": "đúng các dòng nhưng sai thứ tự",
     "HIDDEN_MISMATCH": "đúng trên DB thấy được nhưng sai trên DB ẩn (có thể hardcode hoặc trùng hợp)",
+    "INTERNAL_ERROR": "verifier gặp lỗi bất ngờ (tính là FAIL; cần xem lại verifier)",
 }
 
 
@@ -110,7 +112,15 @@ def _fail(code: str, sql=None, db=None, detail: str | None = None) -> VerifyResu
 
 
 def verify(task, output: str | None) -> VerifyResult:
-    """task: sqlenv.env.Task (cần .seed, .hidden_seeds, .reference_sql, .order_matters)."""
+    """task: sqlenv.env.Task (cần .seed, .hidden_seeds, .reference_sql, .order_matters).
+    Không bao giờ ném lỗi vì output của model: lỗi bất ngờ -> FAIL INTERNAL_ERROR."""
+    try:
+        return _verify(task, output)
+    except Exception as e:  # noqa: BLE001 — lưới an toàn cho vòng sinh dữ liệu
+        return _fail("INTERNAL_ERROR", None, None, f"{type(e).__name__}: {str(e)[:150]}")
+
+
+def _verify(task, output: str | None) -> VerifyResult:
     sql, err = extract_sql(output)
     if err:
         return _fail(err)
