@@ -36,8 +36,7 @@ Mỗi thành viên tự viết một mục bên dưới (chép mẫu, đổi ti�
 ### Phần việc phụ trách
 
 Phần 1 (environment, verifier): `sqlenv/` (`db.py`, `tasks.py`, `executor.py`, `verifier.py`, `env.py`, `__main__.py`),
-`scripts/check_reference.py`, `scripts/redteam.py`, báo cáo trong `reports/`, mục 1–3 của [REPORT.md](REPORT.md),
-chia việc trong [PHAN_CONG.md](PHAN_CONG.md).
+`scripts/check_reference.py`, `scripts/redteam.py`, báo cáo trong `reports/`, mục 1–3 của [REPORT.md](REPORT.md).
 
 ### Đóng góp cụ thể
 
@@ -53,7 +52,6 @@ chia việc trong [PHAN_CONG.md](PHAN_CONG.md).
   `ORDER BY … LIMIT 1` thay cho "trả về tất cả nếu hoà" lọt 18/40. Vá bằng DB ẩn #2 cố ý có hoà (giá làm tròn thô, khách
   "song sinh") → còn 6/40 và 0/40. Review tự động trên PR #1 tìm thêm 4 lỗi (đột biến đếm sai, lộ seed DB ẩn, crash với
   `1e999`, xem thử > 20 dòng báo lỗi), đã sửa và đo lại.
-- **AI coding assistant:** code Phần 1 viết cùng Claude Code; đã ghi trong REPORT.md.
 
 ### Bằng chứng
 
@@ -66,16 +64,19 @@ chia việc trong [PHAN_CONG.md](PHAN_CONG.md).
 
 ## NguyenDucMinh-2A202603765
 
-*(Minh tự viết mục này sau khi làm Phần 2 — theo mẫu bên dưới; việc cần làm ở [PHAN_CONG.md](PHAN_CONG.md).)*
-
 ### Phần việc phụ trách
 
-Phần 2 (sinh, chấm, lọc), và file nào.
+Phần 2 (sinh, chấm, lọc dataset và báo cáo): `scripts/generate.py`, `scripts/filter_stats.py`, dữ liệu trong `data/` (`pilot_runs.jsonl`, `runs.jsonl`, `kept.jsonl`, `rejected_samples.jsonl`), báo cáo [reports/dataset_stats.md](reports/dataset_stats.md), mục 4–5 của [REPORT.md](REPORT.md).
 
 ### Đóng góp cụ thể
 
-Sinh bao nhiêu, giữ bao nhiêu, vì sao loại. Nếu dùng AI coding assistant, ghi một dòng ở đây và trong README.
+- **Sinh dữ liệu:** viết `scripts/generate.py` (chỉ dùng thư viện chuẩn Python, gọi API tương thích OpenAI của Ollama local, hỗ trợ `--resume` và `--mock`, loại bỏ `reference_sql` và `hidden_seeds` qua `task.to_dict(with_reference=False)`).
+- **Pilot & chạy thật:** cài Ollama chạy local trên RTX 3050 Ti với model `qwen2.5-coder:1.5b` (`temperature=0.7`, `max_tokens=512`). Pilot 24 task (seed 0–23) × 4 lượt đạt **24/95 PASS (25.26%)**, 10/24 task có cả PASS lẫn FAIL (1 lỗi API). Tập chính 120 task (seed 24–143) × 4 lượt = **480 lượt**, 0 lỗi API, 0 `INTERNAL_ERROR`, giữ **146/480 PASS (30.42%)**, **60/120** task có cả PASS lẫn FAIL.
+- **Lọc & thống kê:** viết `scripts/filter_stats.py` xuất `data/kept.jsonl` (146 dòng, 120 cặp `(task_id, canonical_sql)` duy nhất, 26 lượt trùng SQL), `data/rejected_samples.jsonl` (18 mẫu cho 7 mã lỗi: `WRONG_RESULT` 142, `SQL_ERROR` 142, `WRONG_ORDER` 27, `WRONG_COLUMNS` 10, `HIDDEN_MISMATCH` 10, `MULTIPLE_ANSWERS` 2, `NOT_SELECT` 1) và [reports/dataset_stats.md](reports/dataset_stats.md).
 
 ### Bằng chứng
 
-Đường dẫn file hoặc mã commit. Một lệnh người khác tính lại được (số sinh, số giữ, số loại). Phần chưa chạy: ghi đúng tình trạng.
+- File: [scripts/generate.py](scripts/generate.py), [scripts/filter_stats.py](scripts/filter_stats.py), [data/pilot_runs.jsonl](data/pilot_runs.jsonl), [data/runs.jsonl](data/runs.jsonl), [data/kept.jsonl](data/kept.jsonl), [data/rejected_samples.jsonl](data/rejected_samples.jsonl), [reports/dataset_stats.md](reports/dataset_stats.md).
+- Chạy lại thống kê và lọc (chỉ cần Python ≥ 3.11):
+  - `python scripts/filter_stats.py --input data/runs.jsonl --pilot data/pilot_runs.jsonl`
+- Chưa làm: chưa chạy chế độ multi-turn `query` (`SQLEnv.step`), mới chạy single-shot trên 1 model nhỏ (`qwen2.5-coder:1.5b`).
