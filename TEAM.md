@@ -6,7 +6,7 @@ Hai phần: **environment** (task + verifier) và **dataset** (sinh → chấm �
 
 ## Thông tin nhóm
 
-- Tên nhóm (`TenNhom`, không dấu, không khoảng trắng): `TrueDamage`
+- Tên nhóm : `TrueDamage`
 - Lớp: `L3A`
 - Nơi nộp (repo, notebook hoặc thư mục; hình thức tự do, miễn người khác mở ra và hiểu được): https://github.com/khoinguyentran1111/K5-L3A-Track3-DAY19-TrueDamage-SyntheticDatasetLab (README nộp: [REPORT.md](REPORT.md))
 - Task nhóm chọn: Text-to-SQL tiếng Việt trên DB SQLite nhỏ (cửa hàng điện tử). Model viết một câu SQL; verifier chạy câu đó trong sandbox chỉ đọc và so kết quả với SQL tham chiếu trên 1 DB thấy được + 2 DB ẩn.
@@ -50,7 +50,7 @@ Phần 1 (environment, verifier): `sqlenv/` (`db.py`, `tasks.py`, `executor.py`,
   khác. Tổng cộng 19 tấn công đều FAIL, 10 câu đúng viết kiểu khác đều PASS.
 - **Lách được và đã vá:** câu quên tie-break (`, name ASC`) lọt 33/40 vì dữ liệu ngẫu nhiên hầu như không có hoà; câu dùng
   `ORDER BY … LIMIT 1` thay cho "trả về tất cả nếu hoà" lọt 18/40. Vá bằng DB ẩn #2 cố ý có hoà (giá làm tròn thô, khách
-  "song sinh") → còn 6/40 và 0/40. Review tự động trên PR #1 tìm thêm 4 lỗi (đột biến đếm sai, lộ seed DB ẩn, crash với
+  "song sinh") → còn 6/40 và 0/40. Review trên PR #1 tìm thêm 4 lỗi (đột biến đếm sai, lộ seed DB ẩn, crash với
   `1e999`, xem thử > 20 dòng báo lỗi), đã sửa và đo lại.
 
 ### Bằng chứng
